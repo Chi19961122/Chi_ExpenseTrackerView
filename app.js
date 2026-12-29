@@ -12,15 +12,27 @@ import { demoData } from './demo.js'
 
 const app = document.querySelector('#app')
 const routes = { index:'Index', transaction:'Transaction', report:'Transaction', category:'Category', login:'Login', signup:'SignUp' }
-const currentPage = () => routes[location.pathname.split('/').pop().replace(/\.html$/i, '').toLowerCase()] || 'Index'
+const standalone = import.meta.env.MODE === 'demo'
+function currentPage() {
+  const page = standalone ? location.hash.slice(1) : location.pathname.split('/').pop().replace(/\.html$/i, '')
+  const key = page.toLowerCase()
+  return Object.hasOwn(routes, key) ? routes[key] : 'Index'
+}
 const pageNames = { Index:'總覽', Transaction:'交易', Category:'類別管理', Login:'登入', SignUp:'註冊' }
 let model
 let generation = 0
 
 function path(page, replace = false) {
-  const name = '/' + page + '.html'
-  document.title = pageNames[page] + ' · Chi.ExpenseTracker'
+  const title = standalone && ['Login','SignUp'].includes(page) ? '示範帳本' : pageNames[page]
+  document.title = title + ' · Chi.ExpenseTracker'
   if (location.protocol === 'file:') return
+  if (standalone) {
+    // 靜態作品集只有一個 HTML。重整交易或類別頁時，主機只會收到根路徑。
+    const hash = page === 'Index' ? '' : '#' + page.toLowerCase()
+    if (location.hash !== hash) history[replace ? 'replaceState' : 'pushState'](null, '', location.pathname + hash)
+    return
+  }
+  const name = '/' + page + '.html'
   if (location.pathname !== name) {
     history[replace ? 'replaceState' : 'pushState'](null, '', name)
   }
@@ -111,7 +123,7 @@ function monthHeader() {
     </div>
     <span class="muted date-range">
       ${custom ? (filters.from || '不限') + ' – ' + (filters.to || '不限') : day(range.from) + ' – ' + day(range.to)}
-      ${demo ? ' · 示範資料' : ''}
+      ${demo ? ' · 示範資料' : ''}${standalone ? '，重整即還原' : ''}
     </span>
   </div>`
 }
@@ -232,6 +244,7 @@ window.addEventListener('chi:expired', () => auth(false, '登入已逾期，請�
 window.addEventListener('focus', () => { if (model && !model.demo) api.user() })
 window.addEventListener('popstate', () => {
   const page = currentPage()
+  if (standalone && !model && !['Login','SignUp'].includes(page)) return start(true, page)
   if (!model) return auth(page === 'SignUp')
   navigate(['Login','SignUp'].includes(page) ? 'Index' : page)
 })
@@ -245,6 +258,6 @@ document.addEventListener('keydown', event => {
 })
 const initialPage = currentPage()
 if (initialPage === 'Login' || initialPage === 'SignUp') auth(initialPage === 'SignUp')
-else if (import.meta.env.MODE === 'demo') start(true, initialPage)
+else if (standalone) start(true, initialPage)
 else if (api.user()) start(false, initialPage)
 else auth()

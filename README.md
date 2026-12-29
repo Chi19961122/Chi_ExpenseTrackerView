@@ -1,5 +1,9 @@
 # Chi.ExpenseTracker
 
+[開啟作品集](https://chi-expense-tracker.pingchi-f.chatgpt.site/) · [直接查看交易](https://chi-expense-tracker.pingchi-f.chatgpt.site/#transaction)
+
+公開版免登入，使用虛構資料。可以試記交易、調整類別、查帳、匯出 Excel。操作只保留在目前分頁，重整就會還原。請勿輸入真實帳務資料。
+
 個人記帳前端。總覽用石墨黑灰的結餘卡、分類差額和最近交易，交易頁則把同一份資料排成連續明細。點分類列或比例條，能直接查看該月的對應交易。
 
 [原有 ASP.NET Core 後端](https://github.com/Chi19961122/Chi_ExpenseTracker/tree/75882cb084d7d98c994eb29eaee90c8fcf258a90) 負責使用者驗證、權限、交易和類別。這個儲存庫只處理畫面、API 呼叫、統計與匯出。沒有資料庫結構變更。
@@ -19,7 +23,7 @@ npm run dev
 VITE_API_BASE_URL=https://localhost:7291/api
 ```
 
-網址需與後端的啟動設定一致。本機 HTTPS 需信任開發憑證。未設定時沿用原專案的 Azure 主機 `https://chiexpensetrackerservice.azurewebsites.net/api`。部署前要確認該主機已發布新版 API，前端來源已列入後端 `Cors:AllowedOrigins`。所有 `VITE_*` 值都會出現在瀏覽器端，請勿放入密碼、金鑰或連線字串。
+網址需與後端的啟動設定一致。本機 HTTPS 需信任開發憑證。未設定時使用同源的 `/api`。若前後端分開部署，請將 `VITE_API_BASE_URL` 指向新版 API 並確認前端來源已列入後端 `Cors:AllowedOrigins`。所有 `VITE_*` 值都會出現在瀏覽器端，請勿放入密碼、金鑰或連線字串。
 
 ## 操作
 
@@ -57,4 +61,16 @@ npm run build
 npm run preview
 ```
 
-已有 Chromium 時可改設環境變數 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指向執行檔。瀏覽器測試使用本機攔截的範例 API。正式建置輸出為 `dist/`，提供給靜態網站主機。Netlify 和原 Azure Static Web Apps 工作流程都使用此目錄。正式 API 網址在建置時設定，變更後需重新建置。
+已有 Chromium 時可改設環境變數 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指向執行檔。瀏覽器測試使用本機攔截的範例 API。瀏覽器測試也會先建置作品集，驗證訪客操作時沒有額外的網路請求。
+
+## 發布方式
+
+| 指令 | 產物 | 使用方式 |
+| --- | --- | --- |
+| `npm run build:portfolio` | `dist-portfolio/index.html` | ChatGPT Sites 公開作品集。單檔內含虛構帳本，雜湊網址支援重新整理。 |
+| `npm run build:demo` | `dist-demo/Chi.ExpenseTracker.html` | 下載後直接以瀏覽器開啟。 |
+| `npm run build` | `dist/` | 連接 ASP.NET Core 的完整前端，變更 API 網址後要重新建置。 |
+
+作品集的建置流程排除登入工作階段與 API 用戶端，並透過 `connect-src 'none'` 禁止頁面連線。更新時只將 `dist-portfolio/index.html` 放入 Sites 專案的 `dist/`，保留站台識別和存取設定，再發布新版本。GitHub 的推送不會自動更新 Sites。
+
+舊的 Azure Static Web Apps 工作流程已改成手動觸發，需要指定 API 網址。Netlify 設定會略過 Git 自動建置，避免同步覆蓋舊站。

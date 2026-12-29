@@ -1,7 +1,6 @@
 import { clearSession, restoreSession, saveSession } from './sessionManager.js';
 
-const BASE = (import.meta.env?.VITE_API_BASE_URL ||
-  'https://chiexpensetrackerservice.azurewebsites.net/api').replace(/\/+$/, '');
+const BASE = (import.meta.env?.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 const REFRESH_WINDOW = 5 * 60 * 1000;
 const TIMEOUT = 30000;
 let session = restoreSession();

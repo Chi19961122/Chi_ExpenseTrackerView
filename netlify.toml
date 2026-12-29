@@ -1,4 +1,6 @@
 [build]
+  # Keep the legacy site unchanged when this repository is pushed.
+  ignore = "exit 0"
   command = "npm run build"
   publish = "dist"
 [build.environment]
