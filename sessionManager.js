@@ -1,41 +1,50 @@
-// sessionManager.js
-const SESSION_KEY = "sessionActiveCount";
-const LOGIN_INFO_KEY = "loginInfo";
+const SESSION_KEY = 'chi.expense.session';
 
-// 初始化計數器
-function incrementSessionCount() {
-  let count = parseInt(localStorage.getItem(SESSION_KEY) || "0", 10);
-  localStorage.setItem(SESSION_KEY, count + 1);
+// exp 只用於決定何時換發，驗證權杖與判斷使用者權限由 API 負責。
+function parseSession({ token, user }) {
+  if (typeof token !== 'string' || !user?.userId) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+  const { exp } = JSON.parse(atob(payload));
+  if (!Number.isFinite(exp) || exp * 1000 <= Date.now()) return null;
+  return { token, user, expiresAt: exp * 1000 };
 }
 
-// 減少計數器
-function decrementSessionCount() {
-  let count = parseInt(localStorage.getItem(SESSION_KEY) || "0", 10);
-  if (count > 0) {
-    localStorage.setItem(SESSION_KEY, count - 1);
-  }
-  clearLoginInfoIfNoActiveSessions();
-}
-
-// 如果沒有活動會話，清除登入信息
-function clearLoginInfoIfNoActiveSessions() {
-  let count = parseInt(localStorage.getItem(SESSION_KEY) || "0", 10);
-  if (count === 0) {
-    localStorage.removeItem(LOGIN_INFO_KEY);
+export function clearSession() {
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+  } catch {
+    // 瀏覽器可能停用網站儲存空間，仍須完成記憶體內的登出。
   }
 }
 
-// 在頁面卸載時減少計數器
-window.addEventListener("beforeunload", () => {
-  decrementSessionCount();
-});
-
-// 同步其他窗口或標籤頁的計數器變化
-window.addEventListener("storage", (event) => {
-  if (event.key === SESSION_KEY) {
-    clearLoginInfoIfNoActiveSessions();
+export function restoreSession() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const session = parseSession(JSON.parse(raw));
+    if (session) return session;
+  } catch {
+    // 無法讀取或格式已變更的舊工作階段一律視為未登入。
   }
-});
+  clearSession();
+  return null;
+}
 
-// 增加計數器
-incrementSessionCount();
+export function saveSession(auth) {
+  let session;
+  try {
+    session = parseSession(auth);
+  } catch {
+    session = null;
+  }
+  if (!session) throw Object.assign(new Error('登入資訊無效或已過期，請重新登入。'), { status: 0 });
+  try {
+    const { token, user } = session;
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token, user }));
+  } catch {
+    throw Object.assign(new Error('無法保存登入狀態，請允許網站使用瀏覽器儲存空間。'), { status: 0 });
+  }
+  return session;
+}

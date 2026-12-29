@@ -1,0 +1,6 @@
+/login /Login.html 200
+/signup /SignUp.html 200
+/index /Index.html 200
+/transaction /Transaction.html 200
+/category /Category.html 200
+/report /Report.html 200

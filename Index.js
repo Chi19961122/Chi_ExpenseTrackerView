@@ -1,218 +1,51 @@
-document.addEventListener("DOMContentLoaded", function () {
-  // 检查是否登入
-  if (!localStorage.getItem("isAuthorize")) {
-    window.location.href = "./Login.html";
-  }
+import { html } from 'lit-html'
+import { overview } from './ledger.js'
+import { cash, day, empty, icon, summaryCard, unknownNotice } from './ui.js'
+import { transactionList } from './Transaction.js'
 
-  const accountEmailElement = document.getElementById("accountEmail");
-  const userNameElement = document.getElementById("userName");
-  const accountEmail = localStorage.getItem("account");
-  const userName = localStorage.getItem("userName");
-
-  if (accountEmailElement && accountEmail) {
-    accountEmailElement.textContent = accountEmail;
-  }
-  if (userNameElement && userName) {
-    userNameElement.textContent = userName;
-  }
-
-  const logoutButton = document.getElementById("logoutButton");
-
-  if (logoutButton) {
-    logoutButton.addEventListener("click", function () {
-      localStorage.clear(); // 清除所有的 localStorage 數據
-      window.location.href = "./Login.html"; // 跳轉到登入頁面
-    });
-  }
-});
-
-let isLoading = false;
-
-// 初始加载交易记录
-function initialLoadTransactions() {
-  const userId = localStorage.getItem("userId");
-  const token = localStorage.getItem("token");
-
-  axios
-    .get(
-      `https://chiexpensetrackerservice.azurewebsites.net/Transaction/GetAllTransactions`,
-      {
-        params: { userId: userId },
-        headers: { Authorization: `Bearer ${token}` },
-      }
-    )
-    .then((response) => {
-      if (response.data.code === "200") {
-        const transactions = response.data.data;
-        localStorage.setItem("allTransactions", JSON.stringify(transactions));
-        loadTransactions();
-      } else {
-        console.error("獲取交易失敗:", response.data.message);
-      }
-    })
-    .catch((error) => {
-      console.error("Error fetching transactions:", error);
-    });
-}
-
-// 加载并过滤交易记录
-function loadTransactions() {
-  if (isLoading) return;
-  isLoading = true;
-
-  const loadingElement = document.getElementById("loading");
-  const messageElement = document.getElementById("message");
-  const totalIncomeElement = document.querySelector("[data-total-income]");
-  const totalExpenseElement = document.querySelector("[data-total-expense]");
-  const balanceElement = document.querySelector("[data-balance]");
-
-  // 顯示加載指示器
-  if (loadingElement) loadingElement.style.display = "block";
-
-  const transactions =
-    JSON.parse(localStorage.getItem("allTransactions")) || [];
-
-  // 过滤日期范围内的交易记录
-  const startDateInput = document.getElementById(
-    "datepicker-range-start"
-  ).value;
-  const endDateInput = document.getElementById("datepicker-range-end").value;
-
-  const startDate = startDateInput
-    ? new Date(startDateInput)
-    : new Date(-8640000000000000);
-  const endDate = endDateInput
-    ? new Date(endDateInput)
-    : new Date(8640000000000000);
-
-  // 调整结束日期为当天的 23:59:59
-  if (endDateInput) {
-    endDate.setHours(23, 59, 59, 999);
-  }
-
-  const filteredTransactions = transactions.filter((transaction) => {
-    const transactionDate = new Date(transaction.createDate);
-    return transactionDate >= startDate && transactionDate <= endDate;
-  });
-  
-  // 按日期排序，從最新到舊的
-  filteredTransactions.sort((a, b) => new Date(b.createDate) - new Date(a.createDate));
-  
-  let totalIncome = 0;
-  let totalExpense = 0;
-  filteredTransactions.forEach((transaction) => {
-    if (transaction.amount > 0) {
-      totalIncome += transaction.amount;
-    } else {
-      totalExpense += Math.abs(transaction.amount);
-    }
-  });
-
-  const balance = totalIncome - totalExpense;
-
-  if (totalIncomeElement)
-    totalIncomeElement.textContent = `$${Math.round(
-      totalIncome
-    ).toLocaleString()}`;
-  if (totalExpenseElement)
-    totalExpenseElement.textContent = `$${Math.round(
-      totalExpense
-    ).toLocaleString()}`;
-  if (balanceElement)
-    balanceElement.textContent = `$${Math.round(balance).toLocaleString()}`;
-
-  updateRecentTransactions(filteredTransactions.slice(0, 10));
-  updateExpenseChart(totalIncome, totalExpense);
-
-  if (messageElement) {
-    messageElement.style.display = "block";
-    messageElement.textContent = "資料加載成功";
-    messageElement.style.color = "green";
-  }
-
-  if (loadingElement) loadingElement.style.display = "none";
-  isLoading = false;
-}
-
-// 添加查询按钮事件监听器
-document
-  .getElementById("query-button")
-  .addEventListener("click", loadTransactions);
-
-function updateRecentTransactions(transactions) {
-  const recentTransactionsElement = document.querySelector(
-    "[data-recent-transactions]"
-  );
-  if (recentTransactionsElement) {
-    recentTransactionsElement.innerHTML = transactions
-      .map(
-        (transaction) => `
-        <li class="flex justify-between items-center">
-          <span class="flex-1 text-gray-400">${new Date(
-            transaction.createDate
-          ).toLocaleDateString()}</span>
-          <span class="flex-1 text-slate-300">${transaction.categoryName}</span>
-          <span class="flex-1 ${
-            transaction.amount > 0 ? "text-emerald-400" : "text-rose-400"
-          }">
-            ${transaction.amount > 0 ? "+" : "-"}$${Math.abs(
-          transaction.amount
-        ).toLocaleString()}
+function expenses(stats, actions) {
+  const { groups, previousFrom, previousTo } = stats
+  const shades = ['#202022', '#808187', '#bcbec2', '#525355', '#a5a5a6', '#68686b']
+  const swatch = i => shades[i % shades.length]
+  return html`<section class="panel breakdown">
+    <div class="listhead">
+      <h2>支出分類</h2>
+      <span class="muted" title=${previousFrom + ' 至 ' + previousTo}>較上月同期</span>
+    </div>
+    ${groups.length ? html`
+      <div class="segments" aria-label="各類別占本期支出比例">
+        ${groups.map((g, i) => html`<button
+          style=${'flex:' + g.amount + ';background:' + swatch(i)}
+          title=${g.categoryName + ' ' + (g.amount * 100 / stats.expense).toFixed(1) + '%'}
+          aria-label=${'篩選' + g.categoryName} @click=${() => actions.drill(g.categoryId)}></button>`)}
+      </div>
+      <div class="category-list">
+        ${groups.map((g,i) => html`<button class="category" @click=${() => actions.drill(g.categoryId)}>
+          <i style=${'background:' + swatch(i)}></i>
+          <span class="truncate">${g.categoryName || '未命名'}</span>
+          <span class="diff" title=${'上月 ' + day(previousFrom) + ' – ' + day(previousTo) + '　' + cash(g.previous)}>
+            ${g.difference === 0 ? '持平' : (g.difference > 0 ? '+' : '−') + cash(g.difference)}
           </span>
-        </li>
-      `
-      )
-      .join("");
-  }
+          <b>${cash(g.amount)}</b>${icon('ChevronRight', 14)}
+        </button>`)}
+      </div>` : empty('這段期間還沒有支出')}
+  </section>`
 }
 
-// 在頁面加載完成後調用 initialLoadTransactions 函數
-document.addEventListener("DOMContentLoaded", initialLoadTransactions);
-
-let expenseChart = null; // 在全局範圍內聲明圖表變量
-
-function updateExpenseChart(totalIncome, totalExpense) {
-  const chartElement = document.getElementById("expenseChart");
-  if (chartElement) {
-    // 獲取現有的圖表實例（如果存在）
-    const existingChart = Chart.getChart(chartElement);
-
-    // 如果存在圖表實例，先銷毀它
-    if (existingChart) {
-      existingChart.destroy();
-    }
-
-    // 使用 setTimeout 來延遲新圖表的創建
-    setTimeout(() => {
-      const ctx = chartElement.getContext("2d");
-      new Chart(ctx, {
-        type: "pie",
-        data: {
-          labels: ["收入", "支出"],
-          datasets: [
-            {
-              data: [Math.round(totalIncome), Math.round(totalExpense)],
-              backgroundColor: [
-                "rgba(52, 211, 153, 0.8)",
-                "rgba(251, 113, 133, 0.8)",
-              ],
-              borderColor: ["rgba(52, 211, 153, 1)", "rgba(251, 113, 133, 1)"],
-              borderWidth: 1,
-            },
-          ],
-        },
-        options: {
-          responsive: true,
-          plugins: {
-            legend: {
-              position: "bottom",
-              labels: {
-                color: "rgb(226, 232, 240)",
-              },
-            },
-          },
-        },
-      });
-    }, 0);
-  }
+export function dashboard(model, actions) {
+  const stats = overview(model.transactions, model.month)
+  return html`<div class="summaries">
+    ${summaryCard(stats, model.month === model.today.slice(0,7) ? '本月結餘' : '當月結餘')}
+    ${expenses(stats, actions)}
+  </div>
+  ${unknownNotice(stats)}
+  <section class="panel recent">
+    <div class="listhead">
+      <h2>最近交易</h2>
+      <button class="link" @click=${() => actions.drill()}>查看全部 ${icon('ArrowRight', 16)}</button>
+    </div>
+    ${stats.transactions.length
+      ? transactionList(stats.transactions.slice(0,4), model, actions)
+      : empty('這個月還沒有交易。', () => actions.transaction(), '記一筆')}
+  </section>`
 }
